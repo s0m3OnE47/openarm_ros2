@@ -30,7 +30,7 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_robot_description(context: LaunchContext, description_package, description_file,
-                               arm_type, use_fake_hardware, can_interface, arm_prefix):
+                               arm_type, use_fake_hardware, can_interface, arm_prefix, can_fd):
     """Generate robot description using xacro processing."""
 
     # Substitute launch configuration values
@@ -40,6 +40,7 @@ def generate_robot_description(context: LaunchContext, description_package, desc
     use_fake_hardware_str = context.perform_substitution(use_fake_hardware)
     can_interface_str = context.perform_substitution(can_interface)
     arm_prefix_str = context.perform_substitution(arm_prefix)
+    can_fd_str = context.perform_substitution(can_fd)
 
     # Build xacro file path
     xacro_path = os.path.join(
@@ -57,6 +58,7 @@ def generate_robot_description(context: LaunchContext, description_package, desc
             "ros2_control": "true",
             "can_interface": can_interface_str,
             "arm_prefix": arm_prefix_str,
+            "can_fd": can_fd_str,
         }
     ).toprettyxml(indent="  ")
 
@@ -64,12 +66,12 @@ def generate_robot_description(context: LaunchContext, description_package, desc
 
 
 def robot_nodes_spawner(context: LaunchContext, description_package, description_file,
-                        arm_type, use_fake_hardware, controllers_file, can_interface, arm_prefix):
+                        arm_type, use_fake_hardware, controllers_file, can_interface, arm_prefix, can_fd):
     """Spawn both robot state publisher and control nodes with shared robot description."""
 
     # Generate robot description once
     robot_description = generate_robot_description(
-        context, description_package, description_file, arm_type, use_fake_hardware, can_interface, arm_prefix
+        context, description_package, description_file, arm_type, use_fake_hardware, can_interface, arm_prefix, can_fd
     )
 
     # Get controllers file path
@@ -148,6 +150,11 @@ def generate_launch_description():
             default_value="openarm_v10_controllers.yaml",
             description="Controllers file(s) to use. Can be a single file or comma-separated list of files.",
         ),
+        DeclareLaunchArgument(
+            "can_fd",
+            default_value="true",
+            description="Enable CAN-FD mode. Set to false for standard CAN.",
+        ),
     ]
 
     # Initialize launch configurations
@@ -160,6 +167,7 @@ def generate_launch_description():
     controllers_file = LaunchConfiguration("controllers_file")
     can_interface = LaunchConfiguration("can_interface")
     arm_prefix = LaunchConfiguration("arm_prefix")
+    can_fd = LaunchConfiguration("can_fd")
     # Configuration file paths
     controllers_file = PathJoinSubstitution(
         [FindPackageShare(runtime_config_package), "config",
@@ -170,7 +178,7 @@ def generate_launch_description():
     robot_nodes_spawner_func = OpaqueFunction(
         function=robot_nodes_spawner,
         args=[description_package, description_file, arm_type,
-              use_fake_hardware, controllers_file, can_interface, arm_prefix]
+              use_fake_hardware, controllers_file, can_interface, arm_prefix, can_fd]
     )
     # RViz configuration
     rviz_config_file = PathJoinSubstitution(
@@ -191,20 +199,23 @@ def generate_launch_description():
         package="controller_manager",
         executable="spawner",
         arguments=["joint_state_broadcaster",
-                   "--controller-manager", "/controller_manager"],
+                   "--controller-manager", "/controller_manager",
+                   "-p", controllers_file],
     )
 
-    # Controller spawners
+    # Controller spawners (-p required on Lyrical so joints/gripper params load)
     robot_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=[robot_controller, "-c", "/controller_manager"],
+        arguments=[robot_controller, "-c", "/controller_manager",
+                   "-p", controllers_file],
     )
 
     gripper_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["gripper_controller", "-c", "/controller_manager"],
+        arguments=["gripper_controller", "-c", "/controller_manager",
+                   "-p", controllers_file],
     )
 
     # Timing and sequencing

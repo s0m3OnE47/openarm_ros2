@@ -37,7 +37,8 @@ def namespace_from_context(context, arm_prefix):
 
 
 def generate_robot_description(context: LaunchContext, description_package, description_file,
-                               arm_type, use_fake_hardware, right_can_interface, left_can_interface):
+                               arm_type, use_fake_hardware, right_can_interface, left_can_interface,
+                               can_fd):
     """Generate robot description using xacro processing."""
 
     description_package_str = context.perform_substitution(description_package)
@@ -46,10 +47,11 @@ def generate_robot_description(context: LaunchContext, description_package, desc
     use_fake_hardware_str = context.perform_substitution(use_fake_hardware)
     right_can_interface_str = context.perform_substitution(right_can_interface)
     left_can_interface_str = context.perform_substitution(left_can_interface)
+    can_fd_str = context.perform_substitution(can_fd)
 
     xacro_path = os.path.join(
         get_package_share_directory(description_package_str),
-        "urdf", "robot", description_file_str
+        "assets", "robot", "openarm_v1.0", "urdf", description_file_str
     )
 
     # Process xacro with required arguments
@@ -62,6 +64,7 @@ def generate_robot_description(context: LaunchContext, description_package, desc
             "ros2_control": "true",
             "right_can_interface": right_can_interface_str,
             "left_can_interface": left_can_interface_str,
+            "can_fd": can_fd_str,
         }
     ).toprettyxml(indent="  ")
 
@@ -69,12 +72,14 @@ def generate_robot_description(context: LaunchContext, description_package, desc
 
 
 def robot_nodes_spawner(context: LaunchContext, description_package, description_file,
-                        arm_type, use_fake_hardware, controllers_file, right_can_interface, left_can_interface, arm_prefix):
+                        arm_type, use_fake_hardware, controllers_file, right_can_interface, left_can_interface, arm_prefix,
+                        can_fd):
     """Spawn both robot state publisher and control nodes with shared robot description."""
     namespace = namespace_from_context(context, arm_prefix)
 
     robot_description = generate_robot_description(
         context, description_package, description_file, arm_type, use_fake_hardware, right_can_interface, left_can_interface,
+        can_fd,
     )
 
     controllers_file_str = context.perform_substitution(controllers_file)
@@ -104,11 +109,24 @@ def robot_nodes_spawner(context: LaunchContext, description_package, description
     return [robot_state_pub_node, control_node]
 
 
-def controller_spawner(context: LaunchContext, robot_controller, arm_prefix):
+def resolved_controllers_file(context: LaunchContext, controllers_file, arm_prefix):
+    """Resolve controllers YAML path (namespaced variant when arm_prefix is set)."""
+    namespace = namespace_from_context(context, arm_prefix)
+    controllers_file_str = context.perform_substitution(controllers_file)
+    if namespace:
+        controllers_file_str = controllers_file_str.replace(
+            "openarm_v10_bimanual_controllers.yaml",
+            "openarm_v10_bimanual_controllers_namespaced.yaml",
+        )
+    return controllers_file_str
+
+
+def controller_spawner(context: LaunchContext, robot_controller, arm_prefix, controllers_file):
     """Spawn controller based on robot_controller argument."""
     namespace = namespace_from_context(context, arm_prefix)
 
     controller_manager_ref = f"/{namespace}/controller_manager" if namespace else "/controller_manager"
+    controllers_file_str = resolved_controllers_file(context, controllers_file, arm_prefix)
 
     robot_controller_str = context.perform_substitution(robot_controller)
 
@@ -125,8 +143,14 @@ def controller_spawner(context: LaunchContext, robot_controller, arm_prefix):
         package="controller_manager",
         executable="spawner",
         namespace=namespace,
-        arguments=[robot_controller_left,
-                   robot_controller_right, "-c", controller_manager_ref],
+        arguments=[
+            robot_controller_left,
+            robot_controller_right,
+            "-c",
+            controller_manager_ref,
+            "-p",
+            controllers_file_str,
+        ],
     )
 
     return [robot_controller_spawner]
@@ -144,7 +168,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "description_file",
-            default_value="v10.urdf.xacro",
+            default_value="openarm_v10.urdf.xacro",
             description="URDF/XACRO description file with the robot.",
         ),
         DeclareLaunchArgument(
@@ -189,6 +213,11 @@ def generate_launch_description():
             default_value="openarm_v10_bimanual_controllers.yaml",
             description="Controllers file(s) to use. Can be a single file or comma-separated list of files.",
         ),
+        DeclareLaunchArgument(
+            "can_fd",
+            default_value="false",
+            description="Enable CAN FD on the hardware interfaces.",
+        ),
     ]
 
     # Initialize launch configurations
@@ -202,6 +231,7 @@ def generate_launch_description():
     right_can_interface = LaunchConfiguration("right_can_interface")
     left_can_interface = LaunchConfiguration("left_can_interface")
     arm_prefix = LaunchConfiguration("arm_prefix")
+    can_fd = LaunchConfiguration("can_fd")
 
     controllers_file = PathJoinSubstitution(
         [FindPackageShare(runtime_config_package), "config",
@@ -211,7 +241,8 @@ def generate_launch_description():
     robot_nodes_spawner_func = OpaqueFunction(
         function=robot_nodes_spawner,
         args=[description_package, description_file, arm_type,
-              use_fake_hardware, controllers_file, right_can_interface, left_can_interface, arm_prefix]
+              use_fake_hardware, controllers_file, right_can_interface, left_can_interface, arm_prefix,
+              can_fd]
     )
 
     rviz_config_file = PathJoinSubstitution(
@@ -228,33 +259,48 @@ def generate_launch_description():
     )
 
     # Joint state broadcaster spawner
-    joint_state_broadcaster_spawner = OpaqueFunction(
-        function=lambda context: [Node(
+    def joint_state_spawner(context: LaunchContext):
+        ns = namespace_from_context(context, arm_prefix)
+        cm = f"/{ns}/controller_manager" if ns else "/controller_manager"
+        return [Node(
             package="controller_manager",
             executable="spawner",
-            namespace=namespace_from_context(context, arm_prefix),
-            arguments=["joint_state_broadcaster",
-                       "--controller-manager",
-                       f"/{namespace_from_context(context, arm_prefix)}/controller_manager" if namespace_from_context(context, arm_prefix) else "/controller_manager"],
+            namespace=ns,
+            arguments=[
+                "joint_state_broadcaster",
+                "--controller-manager",
+                cm,
+                "-p",
+                resolved_controllers_file(context, controllers_file, arm_prefix),
+            ],
         )]
-    )
 
-    # Controller spawners
+    joint_state_broadcaster_spawner = OpaqueFunction(function=joint_state_spawner)
+
+    # Controller spawners (pass -p so Lyrical loads joints/gripper params onto controller nodes)
     controller_spawner_func = OpaqueFunction(
         function=controller_spawner,
-        args=[robot_controller, arm_prefix]
+        args=[robot_controller, arm_prefix, controllers_file]
     )
 
-    gripper_controller_spawner = OpaqueFunction(
-        function=lambda context: [Node(
+    def gripper_spawner(context: LaunchContext):
+        ns = namespace_from_context(context, arm_prefix)
+        cm = f"/{ns}/controller_manager" if ns else "/controller_manager"
+        return [Node(
             package="controller_manager",
             executable="spawner",
-            namespace=namespace_from_context(context, arm_prefix),
-            arguments=["left_gripper_controller",
-                       "right_gripper_controller", "-c",
-                       f"/{namespace_from_context(context, arm_prefix)}/controller_manager" if namespace_from_context(context, arm_prefix) else "/controller_manager"],
+            namespace=ns,
+            arguments=[
+                "left_gripper_controller",
+                "right_gripper_controller",
+                "-c",
+                cm,
+                "-p",
+                resolved_controllers_file(context, controllers_file, arm_prefix),
+            ],
         )]
-    )
+
+    gripper_controller_spawner = OpaqueFunction(function=gripper_spawner)
 
     # Timing and sequencing
     LAUNCH_DELAY_SECONDS = 1.0
