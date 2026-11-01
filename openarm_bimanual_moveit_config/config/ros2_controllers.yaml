@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# This config file is used by ros2_control
-controller_manager:
+# This config file is used by ros2_control (Lyrical: /**/ param namespaces)
+/**:
   ros__parameters:
     update_rate: 100 # Hz
 
@@ -24,15 +24,15 @@ controller_manager:
       type: joint_trajectory_controller/JointTrajectoryController
 
     left_gripper_controller:
-      type: position_controllers/GripperActionController
+      type: parallel_gripper_action_controller/GripperActionController
 
     right_gripper_controller:
-      type: position_controllers/GripperActionController
+      type: parallel_gripper_action_controller/GripperActionController
 
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
 
-left_arm_controller:
+/**/left_arm_controller:
   ros__parameters:
     joints:
       - openarm_left_joint1
@@ -49,7 +49,7 @@ left_arm_controller:
       - velocity
       - effort
 
-right_arm_controller:
+/**/right_arm_controller:
   ros__parameters:
     joints:
       - openarm_right_joint1
@@ -66,20 +66,15 @@ right_arm_controller:
       - velocity
       - effort
 
-left_gripper_controller:
+/**/left_gripper_controller:
   ros__parameters:
-    joints:
-      - openarm_left_finger_joint1
-    command_interfaces:
-      - position
-    state_interfaces:
-      - position
+    joint: openarm_left_finger_joint1
+    # 1 mm, not the 10 mm default: on a 44 mm stroke a 10 mm tolerance makes
+    # "reached_goal" fire 7-10 mm away, so it cannot distinguish a real grasp
+    # from a missed one.
+    goal_tolerance: 0.001
 
-right_gripper_controller:
+/**/right_gripper_controller:
   ros__parameters:
-    joints:
-      - openarm_right_finger_joint1
-    command_interfaces:
-      - position
-    state_interfaces:
-      - position
+    joint: openarm_right_finger_joint1
+    goal_tolerance: 0.001
