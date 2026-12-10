@@ -3,3 +3,7 @@
 .vscode/
 __pycache__/
 .ci/
+
+# Local workspace clones and colcon logs
+/log/
+/openarm_description/
