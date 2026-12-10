@@ -48,7 +48,12 @@ def launch_description(arm_type):
     return LaunchDescription([
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(launch_file),
-            launch_arguments={"arm_type": arm_type}.items(),
+            launch_arguments={
+                "arm_type": arm_type,
+                # This test runs the demo on mock hardware; the workspace
+                # default is real hardware for this robot.
+                "use_fake_hardware": "true",
+            }.items(),
         ),
         launch_pytest.actions.ReadyToTest(),
     ])
