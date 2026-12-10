@@ -1,0 +1,13 @@
+[0.000000] (-) TimerEvent: {}
+[0.000101] (-) JobUnselected: {'identifier': 'openarm_description'}
+[0.000133] (openarm_hardware) JobQueued: {'identifier': 'openarm_hardware', 'dependencies': OrderedDict()}
+[0.000150] (openarm_bringup) JobQueued: {'identifier': 'openarm_bringup', 'dependencies': OrderedDict({'openarm_description': '/tmp/openarm_merge_install/openarm_description'})}
+[0.000167] (openarm_bimanual_moveit_config) JobQueued: {'identifier': 'openarm_bimanual_moveit_config', 'dependencies': OrderedDict({'openarm_description': '/tmp/openarm_merge_install/openarm_description', 'openarm_bringup': '/tmp/openarm_merge_install/openarm_bringup'})}
+[0.000183] (openarm) JobQueued: {'identifier': 'openarm', 'dependencies': OrderedDict({'openarm_description': '/tmp/openarm_merge_install/openarm_description', 'openarm_hardware': '/tmp/openarm_merge_install/openarm_hardware', 'openarm_bringup': '/tmp/openarm_merge_install/openarm_bringup', 'openarm_bimanual_moveit_config': '/tmp/openarm_merge_install/openarm_bimanual_moveit_config'})}
+[0.000621] (openarm_bringup) JobStarted: {'identifier': 'openarm_bringup'}
+[0.019432] (openarm_bringup) JobEnded: {'identifier': 'openarm_bringup', 'rc': 1}
+[0.019635] (openarm_hardware) JobStarted: {'identifier': 'openarm_hardware'}
+[0.023951] (openarm_hardware) JobEnded: {'identifier': 'openarm_hardware', 'rc': 'SIGINT'}
+[0.034281] (openarm_bimanual_moveit_config) JobSkipped: {'identifier': 'openarm_bimanual_moveit_config'}
+[0.034309] (openarm) JobSkipped: {'identifier': 'openarm'}
+[0.034325] (-) EventReactorShutdown: {}

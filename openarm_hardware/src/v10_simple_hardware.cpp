@@ -60,6 +60,16 @@ bool OpenArm_v10HW::parse_config(const hardware_interface::HardwareInfo& info) {
     can_fd_ = (value == "true");
   }
 
+  // Parse return-to-zero on activate (default: false — hold current pose)
+  it = info.hardware_parameters.find("return_to_zero_on_activate");
+  if (it == info.hardware_parameters.end()) {
+    return_to_zero_on_activate_ = false;
+  } else {
+    std::string value = it->second;
+    std::transform(value.begin(), value.end(), value.begin(), ::tolower);
+    return_to_zero_on_activate_ = (value == "true" || value == "1");
+  }
+
   // Parse control gains
   for (size_t i = 1; i <= ARM_DOF; ++i) {
     it = info.hardware_parameters.find("kp" + std::to_string(i));
@@ -82,10 +92,19 @@ bool OpenArm_v10HW::parse_config(const hardware_interface::HardwareInfo& info) {
     }
   }
 
-  RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
-              "Configuration: CAN=%s, arm_prefix=%s, hand=%s, can_fd=%s",
-              can_interface_.c_str(), arm_prefix_.c_str(),
-              hand_ ? "enabled" : "disabled", can_fd_ ? "enabled" : "disabled");
+  RCLCPP_INFO(
+      rclcpp::get_logger("OpenArm_v10HW"),
+      "Configuration: CAN=%s, arm_prefix=%s, hand=%s, can_fd=%s, "
+      "return_to_zero_on_activate=%s",
+      can_interface_.c_str(), arm_prefix_.c_str(),
+      hand_ ? "enabled" : "disabled", can_fd_ ? "enabled" : "disabled",
+      return_to_zero_on_activate_ ? "true" : "false");
+  if (hand_) {
+    RCLCPP_INFO(
+        rclcpp::get_logger("OpenArm_v10HW"),
+        "Gripper MIT gains: kp_hand=%.1f kd_hand=%.2f", gripper_kp_,
+        gripper_kd_);
+  }
   return true;
 }
 
@@ -117,13 +136,13 @@ void OpenArm_v10HW::generate_joint_names() {
 }
 
 hardware_interface::CallbackReturn OpenArm_v10HW::on_init(
-    const hardware_interface::HardwareInfo& info) {
-  if (hardware_interface::SystemInterface::on_init(info) !=
+    const hardware_interface::HardwareComponentInterfaceParams& params) {
+  if (hardware_interface::SystemInterface::on_init(params) !=
       CallbackReturn::SUCCESS) {
     return CallbackReturn::ERROR;
   }
   // Parse configuration
-  if (!parse_config(info)) {
+  if (!parse_config(params.hardware_info)) {
     return CallbackReturn::ERROR;
   }
 
@@ -175,10 +194,20 @@ hardware_interface::CallbackReturn OpenArm_v10HW::on_init(
 
 hardware_interface::CallbackReturn OpenArm_v10HW::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/) {
-  // Set callback mode to ignore during configuration
-  openarm_->refresh_all();
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  openarm_->recv_all();
+  // Read encoders and seed command buffers BEFORE activate/enable so the
+  // controller manager never sees all-zero commands against a non-zero arm.
+  openarm_->set_callback_mode_all(openarm::damiao_motor::CallbackMode::STATE);
+  for (int i = 0; i < 5; ++i) {
+    openarm_->refresh_all();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    openarm_->recv_all();
+  }
+  sync_state_from_motors();
+  RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
+              "Configured; seeded commands from encoders "
+              "(j1=%.3f j2=%.3f j4=%.3f)",
+              pos_commands_[0], pos_commands_[1],
+              pos_commands_.size() > 3 ? pos_commands_[3] : 0.0);
 
   return CallbackReturn::SUCCESS;
 }
@@ -220,12 +249,32 @@ hardware_interface::CallbackReturn OpenArm_v10HW::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"), "Activating OpenArm V10...");
   openarm_->set_callback_mode_all(openarm::damiao_motor::CallbackMode::STATE);
+
+  // CRITICAL: read + seed commands BEFORE enable_all(). Enabling with
+  // pos_commands_ still at 0 causes a hard MIT yank toward zero.
+  for (int i = 0; i < 5; ++i) {
+    openarm_->refresh_all();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    openarm_->recv_all();
+  }
+  sync_state_from_motors();
+
   openarm_->enable_all();
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
   openarm_->recv_all();
 
-  // Return to zero position
-  return_to_zero();
+  // Re-sync after enable (encoders settle) and immediately hold that pose.
+  openarm_->refresh_all();
+  openarm_->recv_all();
+  sync_state_from_motors();
+  hold_current_pose();
+
+  if (return_to_zero_on_activate_) {
+    return_to_zero();
+  } else {
+    RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
+                "Holding encoder pose on activate (no return-to-zero)");
+  }
 
   RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"), "OpenArm V10 activated");
   return CallbackReturn::SUCCESS;
@@ -277,24 +326,158 @@ hardware_interface::return_type OpenArm_v10HW::read(
   return hardware_interface::return_type::OK;
 }
 
+hardware_interface::return_type OpenArm_v10HW::prepare_command_mode_switch(
+    const std::vector<std::string>& start_interfaces,
+    const std::vector<std::string>& stop_interfaces) {
+  auto is_arm_position_iface = [this](const std::string& name) {
+    for (size_t i = 0; i < ARM_DOF && i < joint_names_.size(); ++i) {
+      if (name == joint_names_[i] + "/" + hardware_interface::HW_IF_POSITION) {
+        return true;
+      }
+    }
+    return false;
+  };
+  auto is_gripper_position_iface = [this](const std::string& name) {
+    if (!hand_ || joint_names_.size() <= ARM_DOF) {
+      return false;
+    }
+    return name == joint_names_[ARM_DOF] + "/" +
+           hardware_interface::HW_IF_POSITION;
+  };
+
+  bool stopping_arm = false;
+  bool starting_arm = false;
+  bool stopping_gripper = false;
+  bool starting_gripper = false;
+  for (const auto& iface : stop_interfaces) {
+    if (is_arm_position_iface(iface)) {
+      stopping_arm = true;
+    }
+    if (is_gripper_position_iface(iface)) {
+      stopping_gripper = true;
+    }
+  }
+  for (const auto& iface : start_interfaces) {
+    if (is_arm_position_iface(iface)) {
+      starting_arm = true;
+    }
+    if (is_gripper_position_iface(iface)) {
+      starting_gripper = true;
+    }
+  }
+
+  if (stopping_arm && !starting_arm) {
+    arm_freedrive_pending_ = true;
+  } else if (starting_arm) {
+    arm_freedrive_pending_ = false;
+  }
+  if (stopping_gripper && !starting_gripper) {
+    gripper_freedrive_pending_ = true;
+  } else if (starting_gripper) {
+    gripper_freedrive_pending_ = false;
+  }
+  return hardware_interface::return_type::OK;
+}
+
+hardware_interface::return_type OpenArm_v10HW::perform_command_mode_switch(
+    const std::vector<std::string>& /*start_interfaces*/,
+    const std::vector<std::string>& /*stop_interfaces*/) {
+  sync_state_from_motors();
+
+  if (arm_freedrive_pending_) {
+    arm_freedrive_ = true;
+    RCLCPP_WARN(rclcpp::get_logger("OpenArm_v10HW"),
+                "Arm FREEDRIVE on — support the arm");
+  } else if (arm_freedrive_) {
+    arm_freedrive_ = false;
+    RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
+                "Arm FREEDRIVE off — holding current pose");
+  }
+
+  if (gripper_freedrive_pending_) {
+    gripper_freedrive_ = true;
+    RCLCPP_WARN(rclcpp::get_logger("OpenArm_v10HW"),
+                "Gripper FREEDRIVE on — fingers loose");
+  } else if (gripper_freedrive_) {
+    gripper_freedrive_ = false;
+    RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
+                "Gripper FREEDRIVE off");
+  }
+
+  if (!arm_freedrive_ && !gripper_freedrive_) {
+    hold_current_pose();
+  }
+  return hardware_interface::return_type::OK;
+}
+
 hardware_interface::return_type OpenArm_v10HW::write(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/) {
   // Control arm motors with MIT control
   std::vector<openarm::damiao_motor::MITParam> arm_params;
   for (size_t i = 0; i < ARM_DOF; ++i) {
-    arm_params.push_back(
-        {kp_[i], kd_[i], pos_commands_[i], vel_commands_[i], tau_commands_[i]});
+    if (arm_freedrive_) {
+      // Zero stiffness, minimal damping: arm moves freely by hand.
+      arm_params.push_back(
+          {0.0, 0.05, pos_states_[i], 0.0, 0.0});
+      pos_commands_[i] = pos_states_[i];
+    } else {
+      arm_params.push_back(
+          {kp_[i], kd_[i], pos_commands_[i], vel_commands_[i], tau_commands_[i]});
+    }
   }
   openarm_->get_arm().mit_control_all(arm_params);
-  // Control gripper if enabled
   if (hand_ && joint_names_.size() > ARM_DOF) {
-    // TODO the true mappings are unimplemented.
+    if (gripper_freedrive_) {
+      double motor_pos = joint_to_motor_radians(pos_states_[ARM_DOF]);
+      pos_commands_[ARM_DOF] = pos_states_[ARM_DOF];
+      openarm_->get_gripper().mit_control_all(
+          {{0.0, 0.0, motor_pos, 0.0, 0.0}});
+    } else {
+      double motor_command = joint_to_motor_radians(pos_commands_[ARM_DOF]);
+      openarm_->get_gripper().mit_control_all(
+          {{gripper_kp_, gripper_kd_, motor_command, 0.0, 0.0}});
+    }
+  }
+  openarm_->recv_all(1000);
+  return hardware_interface::return_type::OK;
+}
+
+void OpenArm_v10HW::sync_state_from_motors() {
+  const auto& arm_motors = openarm_->get_arm().get_motors();
+  for (size_t i = 0; i < ARM_DOF && i < arm_motors.size(); ++i) {
+    pos_states_[i] = arm_motors[i].get_position();
+    vel_states_[i] = arm_motors[i].get_velocity();
+    tau_states_[i] = arm_motors[i].get_torque();
+    pos_commands_[i] = pos_states_[i];
+    vel_commands_[i] = 0.0;
+    tau_commands_[i] = 0.0;
+  }
+  if (hand_ && joint_names_.size() > ARM_DOF) {
+    const auto& gripper_motors = openarm_->get_gripper().get_motors();
+    if (!gripper_motors.empty()) {
+      pos_states_[ARM_DOF] =
+          motor_radians_to_joint(gripper_motors[0].get_position());
+      pos_commands_[ARM_DOF] = pos_states_[ARM_DOF];
+      vel_commands_[ARM_DOF] = 0.0;
+      tau_commands_[ARM_DOF] = 0.0;
+    }
+  }
+}
+
+void OpenArm_v10HW::hold_current_pose() {
+  std::vector<openarm::damiao_motor::MITParam> arm_params;
+  for (size_t i = 0; i < ARM_DOF; ++i) {
+    arm_params.push_back(
+        {kp_[i], kd_[i], pos_commands_[i], 0.0, 0.0});
+  }
+  openarm_->get_arm().mit_control_all(arm_params);
+  if (hand_) {
     double motor_command = joint_to_motor_radians(pos_commands_[ARM_DOF]);
     openarm_->get_gripper().mit_control_all(
         {{gripper_kp_, gripper_kd_, motor_command, 0.0, 0.0}});
   }
-  openarm_->recv_all(1000);
-  return hardware_interface::return_type::OK;
+  std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  openarm_->recv_all();
 }
 
 void OpenArm_v10HW::return_to_zero() {
@@ -311,7 +494,7 @@ void OpenArm_v10HW::return_to_zero() {
   // Return gripper to zero if enabled
   if (hand_) {
     openarm_->get_gripper().mit_control_all(
-        {{gripper_kp_, gripper_kd_, GRIPPER_JOINT_0_POSITION, 0.0, 0.0}});
+        {{gripper_kp_, gripper_kd_, joint_to_motor_radians(0.0), 0.0, 0.0}});
   }
   std::this_thread::sleep_for(std::chrono::microseconds(1000));
   openarm_->recv_all();

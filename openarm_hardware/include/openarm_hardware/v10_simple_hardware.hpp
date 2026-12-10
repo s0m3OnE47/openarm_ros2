@@ -24,6 +24,7 @@
 #include "hardware_interface/handle.hpp"
 #include "hardware_interface/hardware_info.hpp"
 #include "hardware_interface/system_interface.hpp"
+#include "hardware_interface/types/hardware_component_interface_params.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "openarm_hardware/visibility_control.h"
 #include "rclcpp/macros.hpp"
@@ -44,7 +45,8 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
 
   TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
   hardware_interface::CallbackReturn on_init(
-      const hardware_interface::HardwareInfo& info) override;
+      const hardware_interface::HardwareComponentInterfaceParams& params)
+      override;
 
   TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
   hardware_interface::CallbackReturn on_configure(
@@ -73,6 +75,16 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
   TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
   hardware_interface::return_type write(
       const rclcpp::Time& time, const rclcpp::Duration& period) override;
+
+  TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
+  hardware_interface::return_type prepare_command_mode_switch(
+      const std::vector<std::string>& start_interfaces,
+      const std::vector<std::string>& stop_interfaces) override;
+
+  TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
+  hardware_interface::return_type perform_command_mode_switch(
+      const std::vector<std::string>& start_interfaces,
+      const std::vector<std::string>& stop_interfaces) override;
 
  private:
   // V10 default configuration
@@ -108,8 +120,8 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
   const double GRIPPER_JOINT_1_POSITION = 0.0;
   const double GRIPPER_MOTOR_0_RADIANS = 0.0;
   const double GRIPPER_MOTOR_1_RADIANS = -1.0472;
-  const double GRIPPER_KP = 5.0;
-  const double GRIPPER_KD = 0.1;
+  const double GRIPPER_KP = 40.0;
+  const double GRIPPER_KD = 0.3;
 
   double gripper_kp_ = GRIPPER_KP;
   double gripper_kd_ = GRIPPER_KD;
@@ -119,7 +131,14 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
   std::string arm_prefix_;
   bool hand_;
   bool can_fd_;
-
+  // When false, activate enables motors at the current encoder pose.
+  bool return_to_zero_on_activate_ = false;
+  // When true, arm joints use near-zero MIT gains (manual teach) while gripper
+  // keeps normal gains so it can hold a plate.
+  bool arm_freedrive_ = false;
+  bool arm_freedrive_pending_ = false;
+  bool gripper_freedrive_ = false;
+  bool gripper_freedrive_pending_ = false;
   // OpenArm instance
   std::unique_ptr<openarm::can::socket::OpenArm> openarm_;
 
@@ -136,6 +155,8 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
 
   // Helper methods
   void return_to_zero();
+  void sync_state_from_motors();
+  void hold_current_pose();
   bool parse_config(const hardware_interface::HardwareInfo& info);
   void generate_joint_names();
 

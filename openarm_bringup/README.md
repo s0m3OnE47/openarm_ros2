@@ -4,23 +4,33 @@ This package provides launch files to bring up the OpenArm robot system.
 
 ## Quick Start
 
-Launch the OpenArm with v1.0 configuration and fake hardware:
+Launch the OpenArm with v2.0 configuration and fake hardware:
 
 ```bash
-ros2 launch openarm_bringup openarm.launch.py arm_type:=v10 hardware_type:=real
+ros2 launch openarm_bringup openarm.bimanual.launch.py arm_type:=v20 use_fake_hardware:=true
+```
+
+Launch the OpenArm with v1.0 configuration and real hardware (the default in this workspace):
+
+```bash
+ros2 launch openarm_bringup openarm.bimanual.launch.py
 ```
 
 ## Launch Files
 
-- `openarm.launch.py` - Single arm configuration
 - `openarm.bimanual.launch.py` - Dual arm configuration
 
 ## Key Parameters
 
-- `arm_type` - Arm type (default: v10)
-- `hardware_type` - Use real/mock/mujoco hardware (default: real)
-- `can_interface` - CAN interface to use (default: can0)
-- `robot_controller` - Controller type: `joint_trajectory_controller` or `forward_position_controller`
+- `arm_type` - Arm type: `v1.0`/`v10`/`openarm_v1.0` or `v2.0`/`v20`/`openarm_v2.0` (default: v10)
+- `hardware_type` - `real`, `mock` or `external`. `external` starts no ros2_control; another process serves the controller interfaces and publishes `joint_states`. Overrides `use_fake_hardware` when supplied (default: empty)
+- `use_fake_hardware` - Use fake hardware instead of real hardware. Ignored when `hardware_type` is supplied (default: false)
+- `right_can_interface` - CAN interface to use for the right arm (default: can0)
+- `left_can_interface` - CAN interface to use for the left arm (default: can1)
+- `can_fd` - Use CAN-FD. Set to `true` for CAN FD hardware (default: false)
+- `robot_controller` - Controller type: `joint_trajectory_controller` (default) or `forward_position_controller`
+- `arm_prefix` - Namespace for the robot's nodes and topics, for example `leader` (default: empty, no namespace)
+- `use_rviz` - Start RViz (default: true)
 
 ## What Gets Launched
 
@@ -29,4 +39,7 @@ ros2 launch openarm_bringup openarm.launch.py arm_type:=v10 hardware_type:=real
 - Joint state broadcaster
 - Robot controller (joint trajectory or forward position)
 - Gripper controller
-- RViz2 visualization
+- RViz2 visualization (unless `use_rviz:=false`)
+
+With `hardware_type:=external`, only the robot state publisher and RViz2
+start.

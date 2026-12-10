@@ -15,11 +15,18 @@
 -->
 
 <library path="openarm_hardware">
+  <class name="openarm_hardware/OpenArmHW"
+         type="openarm_hardware::OpenArmHW"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      ros2_control hardware interface for OpenArm, current upstream API.
+    </description>
+  </class>
   <class name="openarm_hardware/OpenArm_v10HW"
          type="openarm_hardware::OpenArm_v10HW"
          base_class_type="hardware_interface::SystemInterface">
     <description>
-      ros2_control hardware interface for OpenArm V10.
+      Legacy V1.0 hardware interface with local hold/freedrive and CAN-FD work.
     </description>
   </class>
 </library>

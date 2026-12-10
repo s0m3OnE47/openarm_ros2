@@ -21,6 +21,8 @@ endif()
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
+ament_python_install_package(${PROJECT_NAME})
 # uncomment the following section in order to fill in
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
@@ -35,6 +37,11 @@ if(BUILD_TESTING)
   # a copyright and license is added to all source files
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_external_launch test/test_external_launch.py TIMEOUT 300)
+  ament_add_pytest_test(test_mock_launch test/test_mock_launch.py TIMEOUT 600)
+  ament_add_pytest_test(test_real_description_launch test/test_real_description_launch.py TIMEOUT 300)
 endif()
 
 install(DIRECTORY launch config
