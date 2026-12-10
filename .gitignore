@@ -7,3 +7,5 @@ __pycache__/
 # Local workspace clones and colcon logs
 /log/
 /openarm_description/
+/build/
+/install/
