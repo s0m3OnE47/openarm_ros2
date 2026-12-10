@@ -47,6 +47,9 @@ def launch_description(arm_type, arm_prefix, use_rviz):
                 "arm_type": arm_type,
                 "arm_prefix": arm_prefix,
                 "use_rviz": use_rviz,
+                # This test checks the mock bringup, so it must not depend on
+                # the repository default, which is real hardware for this robot.
+                "use_fake_hardware": "true",
             }.items(),
         ),
         launch_pytest.actions.ReadyToTest(),

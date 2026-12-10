@@ -132,6 +132,10 @@ def start_robot(context, use_moveit=False):
                     "right_gripper_controller",
                     "-c",
                     manager_name,
+                    # Controllers are separate nodes here, so they do not
+                    # inherit the manager's parameters: hand them the file.
+                    "-p",
+                    str(controllers_file),
                 ],
             ),
         ]
@@ -185,18 +189,23 @@ def generate_launch_description(use_moveit=False):
         DeclareLaunchArgument(
             "arm_type",
             default_value="v10",
-            description="Arm type. Accepts: v1.0, v10, openarm_v1.0, v2.0, v20, openarm_v2.0, etc.",
+            description="Arm type. Accepts: v1.0, v10, openarm_v1.0, "
+                        "v2.0, v20, openarm_v2.0, etc.",
         ),
         DeclareLaunchArgument(
             "hardware_type",
             default_value="",
             choices=["", "external", "mock", "real"],
-            description="real, mock or external. external starts no ros2_control; another process serves the controller interfaces (command topics or trajectory actions) and publishes joint_states. Overrides use_fake_hardware when supplied.",
+            description="real, mock or external. external starts no ros2_control; "
+                        "another process serves the controller interfaces (command "
+                        "topics or trajectory actions) and publishes joint_states. "
+                        "Overrides use_fake_hardware when supplied.",
         ),
         DeclareLaunchArgument(
             "use_fake_hardware",
             default_value="false",
-            description="Use fake hardware instead of real hardware. Ignored when hardware_type is supplied.",
+            description="Use fake hardware instead of real hardware. "
+                        "Ignored when hardware_type is supplied.",
         ),
         DeclareLaunchArgument(
             "robot_controller",
