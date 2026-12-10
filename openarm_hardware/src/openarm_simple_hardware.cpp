@@ -17,7 +17,10 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
+#include <limits>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
@@ -184,9 +187,17 @@ hardware_interface::CallbackReturn OpenArmHW::on_configure(
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   openarm_->recv_all();
 
+#if OPENARM_HW_VALUE_HANDLES
+  if (!interfaces_mapped_) map_interfaces();
+  // Give controllers a defined initial command instead of NaN.
+  publish_state_values();
+  seed_command_values();
+#endif
+
   return CallbackReturn::SUCCESS;
 }
 
+#if !OPENARM_HW_VALUE_HANDLES
 std::vector<hardware_interface::StateInterface>
 OpenArmHW::export_state_interfaces() {
   std::vector<hardware_interface::StateInterface> state_interfaces;
@@ -219,6 +230,93 @@ OpenArmHW::export_command_interfaces() {
 
   return command_interfaces;
 }
+#else
+// ros2_control >= 6.14: the base class owns the handles. Match them to our
+// joint order once, then copy values across the boundary every cycle.
+void OpenArmHW::map_interfaces() {
+  interfaces_.assign(joint_names_.size(), JointInterfaceMap{});
+
+  std::unordered_map<std::string, size_t> joint_index;
+  for (size_t i = 0; i < joint_names_.size(); ++i) {
+    joint_index.emplace(joint_names_[i], i);
+  }
+
+  for (const auto& handle : joint_states_) {
+    auto it = joint_index.find(handle->get_prefix_name());
+    if (it == joint_index.end()) continue;
+    auto& m = interfaces_[it->second];
+    const auto& name = handle->get_interface_name();
+    if (name == hardware_interface::HW_IF_POSITION) {
+      m.pos_state = handle;
+    } else if (name == hardware_interface::HW_IF_VELOCITY) {
+      m.vel_state = handle;
+    } else if (name == hardware_interface::HW_IF_EFFORT) {
+      m.tau_state = handle;
+    }
+  }
+
+  for (const auto& handle : joint_commands_) {
+    auto it = joint_index.find(handle->get_prefix_name());
+    if (it == joint_index.end()) continue;
+    auto& m = interfaces_[it->second];
+    const auto& name = handle->get_interface_name();
+    if (name == hardware_interface::HW_IF_POSITION) {
+      m.pos_command = handle;
+    } else if (name == hardware_interface::HW_IF_VELOCITY) {
+      m.vel_command = handle;
+    } else if (name == hardware_interface::HW_IF_EFFORT) {
+      m.tau_command = handle;
+    }
+  }
+
+  // Only trust the mapping once every joint of this component is present.
+  interfaces_mapped_ =
+      !joint_states_.empty() && interfaces_.size() == joint_names_.size();
+  RCLCPP_INFO(rclcpp::get_logger("OpenArmHW"),
+              "Mapped %zu state and %zu command interfaces for %zu joints",
+              joint_states_.size(), joint_commands_.size(),
+              joint_names_.size());
+}
+
+void OpenArmHW::publish_state_values() {
+  for (size_t i = 0; i < interfaces_.size(); ++i) {
+    const auto& m = interfaces_[i];
+    if (m.pos_state) (void)m.pos_state->set_value(pos_states_[i], true);
+    if (m.vel_state) (void)m.vel_state->set_value(vel_states_[i], true);
+    if (m.tau_state) (void)m.tau_state->set_value(tau_states_[i], true);
+  }
+}
+
+void OpenArmHW::pull_command_values() {
+  // A controller that has not written yet leaves NaN in the handle; keep the
+  // previous command in that case instead of sending NaN to a motor.
+  for (size_t i = 0; i < interfaces_.size(); ++i) {
+    const auto& m = interfaces_[i];
+    double value = std::numeric_limits<double>::quiet_NaN();
+    if (m.pos_command) {
+      (void)m.pos_command->get_value(value, true);
+      if (std::isfinite(value)) pos_commands_[i] = value;
+    }
+    if (m.vel_command) {
+      (void)m.vel_command->get_value(value, true);
+      if (std::isfinite(value)) vel_commands_[i] = value;
+    }
+    if (m.tau_command) {
+      (void)m.tau_command->get_value(value, true);
+      if (std::isfinite(value)) tau_commands_[i] = value;
+    }
+  }
+}
+
+void OpenArmHW::seed_command_values() {
+  for (size_t i = 0; i < interfaces_.size(); ++i) {
+    const auto& m = interfaces_[i];
+    if (m.pos_command) (void)m.pos_command->set_value(pos_commands_[i], true);
+    if (m.vel_command) (void)m.vel_command->set_value(vel_commands_[i], true);
+    if (m.tau_command) (void)m.tau_command->set_value(tau_commands_[i], true);
+  }
+}
+#endif
 
 hardware_interface::CallbackReturn OpenArmHW::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
@@ -279,11 +377,20 @@ hardware_interface::return_type OpenArmHW::read(
     }
   }
 
+#if OPENARM_HW_VALUE_HANDLES
+  if (!interfaces_mapped_) map_interfaces();
+  publish_state_values();
+#endif
+
   return hardware_interface::return_type::OK;
 }
 
 hardware_interface::return_type OpenArmHW::write(
     const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/) {
+#if OPENARM_HW_VALUE_HANDLES
+  if (!interfaces_mapped_) map_interfaces();
+  pull_command_values();
+#endif
   // Control arm motors with MIT control
   std::vector<openarm::damiao_motor::MITParam> arm_params;
   for (size_t i = 0; i < ARM_DOF; ++i) {

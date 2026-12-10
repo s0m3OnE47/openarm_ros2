@@ -26,6 +26,7 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_component_interface_params.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
+#include "openarm_hardware/interface_compat.hpp"
 #include "openarm_hardware/visibility_control.h"
 #include "rclcpp/macros.hpp"
 #include "rclcpp_lifecycle/state.hpp"
@@ -52,6 +53,7 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
   hardware_interface::CallbackReturn on_configure(
       const rclcpp_lifecycle::State& previous_state) override;
 
+#if !OPENARM_HW_VALUE_HANDLES
   TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
   std::vector<hardware_interface::StateInterface> export_state_interfaces()
       override;
@@ -59,6 +61,7 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
   TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
   std::vector<hardware_interface::CommandInterface> export_command_interfaces()
       override;
+#endif
 
   TEMPLATES__ROS2_CONTROL__VISIBILITY_PUBLIC
   hardware_interface::CallbackReturn on_activate(
@@ -152,6 +155,24 @@ class OpenArm_v10HW : public hardware_interface::SystemInterface {
   std::vector<double> pos_states_;
   std::vector<double> vel_states_;
   std::vector<double> tau_states_;
+
+  // Handle mapping for the value-handle API (ros2_control >= 6.14).
+#if OPENARM_HW_VALUE_HANDLES
+  struct JointInterfaceMap {
+    hardware_interface::StateInterface::SharedPtr pos_state;
+    hardware_interface::StateInterface::SharedPtr vel_state;
+    hardware_interface::StateInterface::SharedPtr tau_state;
+    hardware_interface::CommandInterface::SharedPtr pos_command;
+    hardware_interface::CommandInterface::SharedPtr vel_command;
+    hardware_interface::CommandInterface::SharedPtr tau_command;
+  };
+  std::vector<JointInterfaceMap> interfaces_;
+  bool interfaces_mapped_ = false;
+  void map_interfaces();
+  void publish_state_values();
+  void pull_command_values();
+  void seed_command_values();
+#endif
 
   // Helper methods
   void return_to_zero();
