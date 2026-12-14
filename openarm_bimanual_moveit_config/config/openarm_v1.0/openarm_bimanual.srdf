@@ -33,6 +33,8 @@
         <joint name="openarm_left_joint5"/>
         <joint name="openarm_left_joint6"/>
         <joint name="openarm_left_joint7"/>
+        <link name="openarm_left_hand"/>
+        <link name="openarm_left_hand_tcp"/>
     </group>
     <group name="right_arm">
         <joint name="openarm_right_joint1"/>
@@ -42,6 +44,8 @@
         <joint name="openarm_right_joint5"/>
         <joint name="openarm_right_joint6"/>
         <joint name="openarm_right_joint7"/>
+        <link name="openarm_right_hand"/>
+        <link name="openarm_right_hand_tcp"/>
     </group>    <!--GROUP STATES: Purpose: Define a named state for a particular group, in terms of joint values. This is useful to define states like 'folded arms'-->
     <group name="left_gripper">
         <joint name="openarm_left_finger_joint1"/>
@@ -53,7 +57,8 @@
         <joint name="openarm_left_joint1" value="0"/>
         <joint name="openarm_left_joint2" value="0"/>
         <joint name="openarm_left_joint3" value="0"/>
-        <joint name="openarm_left_joint4" value="0"/>
+        <!-- 0.05 rad: the left elbow's measured near stop is +0.0097 rad, so 0 is 0.56 deg INTO it -->
+        <joint name="openarm_left_joint4" value="0.05"/>
         <joint name="openarm_left_joint5" value="0"/>
         <joint name="openarm_left_joint6" value="0"/>
         <joint name="openarm_left_joint7" value="0"/>
@@ -62,7 +67,8 @@
         <joint name="openarm_right_joint1" value="0"/>
         <joint name="openarm_right_joint2" value="0"/>
         <joint name="openarm_right_joint3" value="0"/>
-        <joint name="openarm_right_joint4" value="0"/>
+        <!-- unmeasured right arm; 0.05 keeps it off the same near stop shape as the left -->
+        <joint name="openarm_right_joint4" value="0.05"/>
         <joint name="openarm_right_joint5" value="0"/>
         <joint name="openarm_right_joint6" value="0"/>
         <joint name="openarm_right_joint7" value="0"/>
@@ -104,19 +110,20 @@
         <joint name="openarm_right_finger_joint1" value="0.044"/>
     </group_state>
     <!--END EFFECTOR: Purpose: Represent information about an end effector.-->
-    <end_effector name="left_ee" parent_link="openarm_left_hand" group="left_gripper"/>
-    <end_effector name="right_ee" parent_link="openarm_right_hand" group="right_gripper"/>
+    <end_effector name="left_ee" parent_link="openarm_left_hand" parent_group="left_arm" group="left_gripper"/>
+    <end_effector name="right_ee" parent_link="openarm_right_hand" parent_group="right_arm" group="right_gripper"/>
     <!--PASSIVE JOINT: Purpose: this element is used to mark joints that are not actuated-->
     <passive_joint name="openarm_left_finger_joint2"/>
     <passive_joint name="openarm_right_finger_joint2"/>
 
+    <!-- The two moving fingers share a hand. Their mesh tips meet in the closed state. -->
     <!--DISABLE COLLISIONS: By default it is assumed that any link of the robot could potentially come into collision with any other link in the robot. This tag disables collision checking between a specified pair of links. -->
     <disable_collisions link1="openarm_body_link0" link2="openarm_left_link0" reason="Adjacent"/>
     <disable_collisions link1="openarm_body_link0" link2="openarm_right_link0" reason="Adjacent"/>
     <disable_collisions link1="openarm_left_hand" link2="openarm_left_left_finger" reason="Adjacent"/>
     <disable_collisions link1="openarm_left_hand" link2="openarm_left_link7" reason="Adjacent"/>
     <disable_collisions link1="openarm_left_hand" link2="openarm_left_right_finger" reason="Adjacent"/>
-    <disable_collisions link1="openarm_left_left_finger" link2="openarm_left_right_finger" reason="Adjacent"/>
+    <disable_collisions link1="openarm_left_left_finger" link2="openarm_left_right_finger" reason="Default"/>
     <disable_collisions link1="openarm_left_link0" link2="openarm_left_link1" reason="Adjacent"/>
     <disable_collisions link1="openarm_left_link1" link2="openarm_left_link2" reason="Adjacent"/>
     <disable_collisions link1="openarm_left_link2" link2="openarm_left_link3" reason="Adjacent"/>
@@ -127,7 +134,7 @@
     <disable_collisions link1="openarm_right_hand" link2="openarm_right_left_finger" reason="Adjacent"/>
     <disable_collisions link1="openarm_right_hand" link2="openarm_right_link7" reason="Adjacent"/>
     <disable_collisions link1="openarm_right_hand" link2="openarm_right_right_finger" reason="Adjacent"/>
-    <disable_collisions link1="openarm_right_left_finger" link2="openarm_right_right_finger" reason="Adjacent"/>
+    <disable_collisions link1="openarm_right_left_finger" link2="openarm_right_right_finger" reason="Default"/>
     <disable_collisions link1="openarm_right_link0" link2="openarm_right_link1" reason="Adjacent"/>
     <disable_collisions link1="openarm_right_link1" link2="openarm_right_link2" reason="Adjacent"/>
     <disable_collisions link1="openarm_right_link2" link2="openarm_right_link3" reason="Adjacent"/>
@@ -135,21 +142,27 @@
     <disable_collisions link1="openarm_right_link4" link2="openarm_right_link5" reason="Adjacent"/>
     <disable_collisions link1="openarm_right_link5" link2="openarm_right_link6" reason="Adjacent"/>
     <disable_collisions link1="openarm_right_link6" link2="openarm_right_link7" reason="Adjacent"/>
-    <disable_collisions link1="openarm_left_link7" link2="openarm_left_left_finger" reason="Adjacent"/>
-    <disable_collisions link1="openarm_left_link7" link2="openarm_left_right_finger" reason="Adjacent"/>
-    <disable_collisions link1="openarm_right_link7" link2="openarm_right_left_finger" reason="Adjacent"/>
-    <disable_collisions link1="openarm_right_link7" link2="openarm_right_right_finger" reason="Adjacent"/>
-    <!-- Camera head (fixed on body) -->
-    <disable_collisions link1="openarm_body_link0" link2="camera_head" reason="Adjacent"/>
-    <disable_collisions link1="openarm_body_link0" link2="camera_faceplate" reason="Adjacent"/>
-    <disable_collisions link1="openarm_body_link0" link2="neck_axel_l" reason="Adjacent"/>
-    <disable_collisions link1="openarm_body_link0" link2="neck_axel_r" reason="Adjacent"/>
-    <disable_collisions link1="camera_head" link2="camera_faceplate" reason="Adjacent"/>
-    <disable_collisions link1="camera_head" link2="neck_axel_l" reason="Adjacent"/>
-    <disable_collisions link1="camera_head" link2="neck_axel_r" reason="Adjacent"/>
-    <disable_collisions link1="camera_faceplate" link2="neck_axel_l" reason="Adjacent"/>
-    <disable_collisions link1="camera_faceplate" link2="neck_axel_r" reason="Adjacent"/>
-    <disable_collisions link1="neck_axel_l" link2="neck_axel_r" reason="Adjacent"/>
+    <disable_collisions link1="openarm_left_link7" link2="openarm_left_left_finger" reason="User"/>
+    <disable_collisions link1="openarm_left_link7" link2="openarm_left_right_finger" reason="User"/>
+    <disable_collisions link1="openarm_right_link7" link2="openarm_right_left_finger" reason="User"/>
+    <disable_collisions link1="openarm_right_link7" link2="openarm_right_right_finger" reason="User"/>
+    <!-- The head and stand are fixed to the torso. These four contacts were
+         reproduced in MoveIt with the five stand meshes. Both arms still check for contact with the stand. -->
+    <disable_collisions link1="camera_mount_stand" link2="openarm_body_link0" reason="Always"/>
+    <disable_collisions link1="camera_mount_stand" link2="camera_head" reason="Always"/>
+    <disable_collisions link1="camera_mount_stand" link2="neck_axel_l" reason="Always"/>
+    <disable_collisions link1="camera_mount_stand" link2="neck_axel_r" reason="Always"/>
+    <!-- The following fixed camera assembly exclusions are retained. -->
+    <disable_collisions link1="openarm_body_link0" link2="camera_head" reason="User"/>
+    <disable_collisions link1="openarm_body_link0" link2="camera_faceplate" reason="User"/>
+    <disable_collisions link1="openarm_body_link0" link2="neck_axel_l" reason="User"/>
+    <disable_collisions link1="openarm_body_link0" link2="neck_axel_r" reason="User"/>
+    <disable_collisions link1="camera_head" link2="camera_faceplate" reason="User"/>
+    <disable_collisions link1="camera_head" link2="neck_axel_l" reason="User"/>
+    <disable_collisions link1="camera_head" link2="neck_axel_r" reason="User"/>
+    <disable_collisions link1="camera_faceplate" link2="neck_axel_l" reason="User"/>
+    <disable_collisions link1="camera_faceplate" link2="neck_axel_r" reason="User"/>
+    <disable_collisions link1="neck_axel_l" link2="neck_axel_r" reason="User"/>
     <disable_collisions link1="camera_head" link2="openarm_left_link0" reason="Never"/>
     <disable_collisions link1="camera_head" link2="openarm_right_link0" reason="Never"/>
     <disable_collisions link1="camera_faceplate" link2="openarm_left_link0" reason="Never"/>
