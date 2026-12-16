@@ -109,6 +109,29 @@
     <group_state name="open" group="right_gripper">
         <joint name="openarm_right_finger_joint1" value="0.044"/>
     </group_state>
+    <!-- V1 bimanual inspection pose, radians in the calibrated URDF frames.
+         See openarm_description assets/robot/openarm_v1.0/config/arm/hanging.yaml.
+         Static pose only. A direct move from home crosses the modelled desk.
+         Only the seven arm joints per side. Tool frames, fingers, collision
+         exclusions and the existing operational home targets are unchanged. -->
+    <group_state name="hanging" group="left_arm">
+        <joint name="openarm_left_joint1" value="0.878"/>
+        <joint name="openarm_left_joint2" value="0"/>
+        <joint name="openarm_left_joint3" value="0"/>
+        <joint name="openarm_left_joint4" value="0.05"/>
+        <joint name="openarm_left_joint5" value="0"/>
+        <joint name="openarm_left_joint6" value="0"/>
+        <joint name="openarm_left_joint7" value="0"/>
+    </group_state>
+    <group_state name="hanging" group="right_arm">
+        <joint name="openarm_right_joint1" value="-0.878"/>
+        <joint name="openarm_right_joint2" value="0"/>
+        <joint name="openarm_right_joint3" value="0"/>
+        <joint name="openarm_right_joint4" value="0.05"/>
+        <joint name="openarm_right_joint5" value="0"/>
+        <joint name="openarm_right_joint6" value="0"/>
+        <joint name="openarm_right_joint7" value="0"/>
+    </group_state>
     <!--END EFFECTOR: Purpose: Represent information about an end effector.-->
     <end_effector name="left_ee" parent_link="openarm_left_hand" parent_group="left_arm" group="left_gripper"/>
     <end_effector name="right_ee" parent_link="openarm_right_hand" parent_group="right_arm" group="right_gripper"/>

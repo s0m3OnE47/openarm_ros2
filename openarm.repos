@@ -17,3 +17,8 @@ repositories:
     type: git
     url: https://github.com/enactic/openarm_can.git
     version: main
+  # Camera mesh and Xacro package pinned by openarm_description's test workflow.
+  zed_description:
+    type: git
+    url: https://github.com/stereolabs/zed-ros2-description.git
+    version: 22468247c1653d08a1e213809f3e9ce76291487d

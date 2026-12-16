@@ -16,6 +16,7 @@
 
 import os
 import time
+import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_share_directory
 from controller_manager_msgs.srv import ListControllers
@@ -30,6 +31,8 @@ from moveit_msgs.srv import GetStateValidity
 import pytest
 import rclpy
 from rclpy.action import ActionClient
+from rclpy.wait_for_message import wait_for_message
+from sensor_msgs.msg import JointState
 
 CONTROLLERS = {
     "joint_state_broadcaster",
@@ -120,6 +123,21 @@ def test_move(node, arm_type, group, joint, position):
 @pytest.mark.parametrize("arm_type", ["v10", "v20"])
 @pytest.mark.launch(fixture=launch_description)
 def test_robot_is_not_in_collision(node, arm_type):
+    if arm_type == "v10":
+        wait_for_controllers(node)
+        srdf = os.path.join(
+            get_package_share_directory("openarm_bimanual_moveit_config"),
+            "config", "openarm_v1.0", "openarm_bimanual.srdf")
+        expected = {
+            j.get("name"): float(j.get("value"))
+            for j in ET.parse(srdf).findall("group_state[@name='hanging']/joint")
+        }
+        assert len(expected) == 14
+        ok, state = wait_for_message(JointState, node, "/joint_states", time_to_wait=10.0)
+        assert ok
+        positions = dict(zip(state.name, state.position))
+        for name, target in expected.items():
+            assert positions[name] == pytest.approx(target, abs=1e-8)
     client = node.create_client(GetStateValidity, "/check_state_validity")
     assert client.wait_for_service(timeout_sec=120)
     # An empty group_name checks the whole robot, including the links that
