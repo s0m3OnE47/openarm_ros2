@@ -27,7 +27,8 @@ def move_group_spawner(context: LaunchContext, arm_type, use_fake_hardware,
                        left_can_interface, right_can_interface, can_fd):
     version = resolve_version(context.perform_substitution(arm_type))
     package = Path(get_package_share_directory("openarm_description"))
-    entry = package / "assets/robot" / version / "urdf" / f"{version.replace('.', '')}.urdf.xacro"
+    entry = package / "assets/robot" / version / \
+        "urdf" / f"{version.replace('.', '')}.urdf.xacro"
     mappings = {
         "arm_type": version,
         "bimanual": "true",
@@ -38,7 +39,8 @@ def move_group_spawner(context: LaunchContext, arm_type, use_fake_hardware,
         "can_fd": context.perform_substitution(can_fd),
     }
     moveit_config = (
-        MoveItConfigsBuilder("openarm", package_name="openarm_bimanual_moveit_config")
+        MoveItConfigsBuilder(
+            "openarm", package_name="openarm_bimanual_moveit_config")
         .robot_description(file_path=str(entry), mappings=mappings)
         .robot_description_semantic(file_path=f"config/{version}/openarm_bimanual.srdf")
         .joint_limits(file_path=f"config/{version}/joint_limits.yaml")

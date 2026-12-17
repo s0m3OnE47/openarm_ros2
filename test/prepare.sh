@@ -15,7 +15,7 @@
 # limitations under the License.
 
 # Install the dependencies for test/run.sh into a ros:jazzy container.
-# Put openarm_description and openarm_can into .ci/ before running this.
+# Put openarm_description, openarm_can and zed_description into .ci/ before running this.
 
 set -eux
 

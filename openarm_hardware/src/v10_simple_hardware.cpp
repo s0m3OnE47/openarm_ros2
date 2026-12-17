@@ -95,18 +95,16 @@ bool OpenArm_v10HW::parse_config(const hardware_interface::HardwareInfo& info) {
     }
   }
 
-  RCLCPP_INFO(
-      rclcpp::get_logger("OpenArm_v10HW"),
-      "Configuration: CAN=%s, arm_prefix=%s, hand=%s, can_fd=%s, "
-      "return_to_zero_on_activate=%s",
-      can_interface_.c_str(), arm_prefix_.c_str(),
-      hand_ ? "enabled" : "disabled", can_fd_ ? "enabled" : "disabled",
-      return_to_zero_on_activate_ ? "true" : "false");
+  RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
+              "Configuration: CAN=%s, arm_prefix=%s, hand=%s, can_fd=%s, "
+              "return_to_zero_on_activate=%s",
+              can_interface_.c_str(), arm_prefix_.c_str(),
+              hand_ ? "enabled" : "disabled", can_fd_ ? "enabled" : "disabled",
+              return_to_zero_on_activate_ ? "true" : "false");
   if (hand_) {
-    RCLCPP_INFO(
-        rclcpp::get_logger("OpenArm_v10HW"),
-        "Gripper MIT gains: kp_hand=%.1f kd_hand=%.2f", gripper_kp_,
-        gripper_kd_);
+    RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
+                "Gripper MIT gains: kp_hand=%.1f kd_hand=%.2f", gripper_kp_,
+                gripper_kd_);
   }
   return true;
 }
@@ -437,8 +435,8 @@ hardware_interface::return_type OpenArm_v10HW::prepare_command_mode_switch(
     if (!hand_ || joint_names_.size() <= ARM_DOF) {
       return false;
     }
-    return name == joint_names_[ARM_DOF] + "/" +
-           hardware_interface::HW_IF_POSITION;
+    return name ==
+           joint_names_[ARM_DOF] + "/" + hardware_interface::HW_IF_POSITION;
   };
 
   bool stopping_arm = false;
@@ -496,8 +494,7 @@ hardware_interface::return_type OpenArm_v10HW::perform_command_mode_switch(
                 "Gripper FREEDRIVE on — fingers loose");
   } else if (gripper_freedrive_) {
     gripper_freedrive_ = false;
-    RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"),
-                "Gripper FREEDRIVE off");
+    RCLCPP_INFO(rclcpp::get_logger("OpenArm_v10HW"), "Gripper FREEDRIVE off");
   }
 
   if (!arm_freedrive_ && !gripper_freedrive_) {
@@ -517,12 +514,11 @@ hardware_interface::return_type OpenArm_v10HW::write(
   for (size_t i = 0; i < ARM_DOF; ++i) {
     if (arm_freedrive_) {
       // Zero stiffness, minimal damping: arm moves freely by hand.
-      arm_params.push_back(
-          {0.0, 0.05, pos_states_[i], 0.0, 0.0});
+      arm_params.push_back({0.0, 0.05, pos_states_[i], 0.0, 0.0});
       pos_commands_[i] = pos_states_[i];
     } else {
-      arm_params.push_back(
-          {kp_[i], kd_[i], pos_commands_[i], vel_commands_[i], tau_commands_[i]});
+      arm_params.push_back({kp_[i], kd_[i], pos_commands_[i], vel_commands_[i],
+                            tau_commands_[i]});
     }
   }
   openarm_->get_arm().mit_control_all(arm_params);
@@ -580,8 +576,7 @@ void OpenArm_v10HW::sync_state_from_motors() {
 void OpenArm_v10HW::hold_current_pose() {
   std::vector<openarm::damiao_motor::MITParam> arm_params;
   for (size_t i = 0; i < ARM_DOF; ++i) {
-    arm_params.push_back(
-        {kp_[i], kd_[i], pos_commands_[i], 0.0, 0.0});
+    arm_params.push_back({kp_[i], kd_[i], pos_commands_[i], 0.0, 0.0});
   }
   openarm_->get_arm().mit_control_all(arm_params);
   if (hand_) {

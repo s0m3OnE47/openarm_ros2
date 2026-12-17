@@ -41,7 +41,7 @@ set +u
 source "/opt/ros/${ROS_DISTRO}/setup.bash"
 set -u
 # .ci/ has the dependencies that rosdep can't install:
-# openarm_description and openarm_can. colcon skips hidden
+# openarm_description, openarm_can and zed_description. colcon skips hidden
 # directories, so list them explicitly.
 colcon build --base-paths "${source_dir}" "${source_dir}"/.ci/*
 set +u

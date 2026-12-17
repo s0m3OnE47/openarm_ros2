@@ -133,7 +133,8 @@ def test_robot_is_not_in_collision(node, arm_type):
             for j in ET.parse(srdf).findall("group_state[@name='hanging']/joint")
         }
         assert len(expected) == 14
-        ok, state = wait_for_message(JointState, node, "/joint_states", time_to_wait=10.0)
+        ok, state = wait_for_message(
+            JointState, node, "/joint_states", time_to_wait=10.0)
         assert ok
         positions = dict(zip(state.name, state.position))
         for name, target in expected.items():

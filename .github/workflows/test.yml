@@ -34,15 +34,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # rosdep can't install these because they aren't in rosdep.
+      # Test the same V1 model, CAN library and ZED meshes as openarm.repos.
       - uses: actions/checkout@v7
         with:
-          repository: enactic/openarm_description
+          repository: s0m3OnE47/openarm_description
+          ref: f2ac0dc9e99aa932eb8ed9db437ba002d62296d6
           path: .ci/openarm_description
       - uses: actions/checkout@v7
         with:
-          repository: enactic/openarm_can
+          repository: s0m3OnE47/openarm_can
+          ref: e5ebc37b892765cebbcf61d22d46d7ff87dcaa20
           path: .ci/openarm_can
+      - uses: actions/checkout@v7
+        with:
+          repository: stereolabs/zed-ros2-description
+          ref: 22468247c1653d08a1e213809f3e9ce76291487d
+          path: .ci/zed_description
       - name: Prepare
         run: test/prepare.sh
       - name: Run tests

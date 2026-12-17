@@ -13,11 +13,14 @@
 # limitations under the License.
 
 repositories:
+  openarm_description:
+    type: git
+    url: https://github.com/s0m3OnE47/openarm_description.git
+    version: f2ac0dc9e99aa932eb8ed9db437ba002d62296d6
   openarm_can:
     type: git
-    url: https://github.com/enactic/openarm_can.git
-    version: main
-  # Camera mesh and Xacro package pinned by openarm_description's test workflow.
+    url: https://github.com/s0m3OnE47/openarm_can.git
+    version: e5ebc37b892765cebbcf61d22d46d7ff87dcaa20
   zed_description:
     type: git
     url: https://github.com/stereolabs/zed-ros2-description.git

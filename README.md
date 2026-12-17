@@ -6,6 +6,15 @@ This repository provides ROS 2 integration packages. See the [documentation](htt
 
 ## Calibrated V1 checkout
 
+[Launch files](openarm_bringup/launch) · [MoveIt configurations](openarm_bimanual_moveit_config/config) · [V1 hardware interface](openarm_hardware/src/v10_simple_hardware.cpp) · [Workspace dependencies](openarm.repos)
+
+The [test workflow](.github/workflows/test.yml) uses the same revisions as `openarm.repos`.
+For a new workspace, clone this repository under `src/openarm_ros2`, then run
+`vcs import src < src/openarm_ros2/openarm.repos` from the workspace root.
+Use one copy per package. The `openarm_hardware/` directory here contains
+the ROS driver. [Mechanical hardware files](https://github.com/s0m3OnE47/openarm_hardware)
+live in a separate repository.
+
 Use this branch with the matching [V1 description](https://github.com/s0m3OnE47/openarm_description/tree/main) in the same colcon workspace. The [head geometry notes](https://github.com/s0m3OnE47/openarm_description/blob/main/docs/v1-head.md) explain the separate mechanical and optical frames. Rebuild both packages after updating.
 
 RViz and mock controllers start with the arms down. For inspection only, shoulder J1 is +0.878 rad on the left and −0.878 rad on the right. Both elbows use J4 = 0.050 rad. This display pose differs from all-zero encoder angles and from the gravity reference for a straight elbow. Never use the inspection offsets to reset the motors. The real hardware holds its measured position on activation.
