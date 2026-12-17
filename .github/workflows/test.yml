@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: s0m3OnE47/openarm_can
-          ref: e5ebc37b892765cebbcf61d22d46d7ff87dcaa20
+          ref: 5f5f29f42ad489caa3eba0cefb203e0024848653
           path: .ci/openarm_can
       - uses: actions/checkout@v7
         with:

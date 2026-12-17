@@ -20,7 +20,7 @@ repositories:
   openarm_can:
     type: git
     url: https://github.com/s0m3OnE47/openarm_can.git
-    version: e5ebc37b892765cebbcf61d22d46d7ff87dcaa20
+    version: 5f5f29f42ad489caa3eba0cefb203e0024848653
   zed_description:
     type: git
     url: https://github.com/stereolabs/zed-ros2-description.git
