@@ -6,6 +6,16 @@ This repository provides ROS 2 integration packages. See the [documentation](htt
 
 ## Calibrated V1 checkout
 
+In this fork of [Enactic’s ROS 2 stack](https://github.com/enactic/openarm_ros2), I ported the hardware interface to ROS 2 Lyrical and traced empty joint lists at startup to controllers missing their parameter file.
+
+| Engineering question | Implementation and checks |
+| --- | --- |
+| How does the driver handle two generations of ROS interfaces? | [Compatibility layer](openarm_hardware/include/openarm_hardware/interface_compat.hpp) · [Port and verification notes](docs/LYRICAL_PORT_20261210.md) |
+| How do both arms start without actuating hardware? | [Launch configuration](openarm_bringup/openarm_bringup/robot_launch.py) · [Mock startup test](openarm_bringup/test/test_mock_launch.py) |
+| How does MoveIt exercise the controllers? | [Demo launch test](openarm_bimanual_moveit_config/test/test_demo_launch.py) · [Integration tests and planning results](https://github.com/s0m3OnE47/robot-integration) |
+
+### Workspace setup
+
 [Launch files](openarm_bringup/launch) · [MoveIt configurations](openarm_bimanual_moveit_config/config) · [V1 hardware interface](openarm_hardware/src/v10_simple_hardware.cpp) · [Workspace dependencies](openarm.repos)
 
 The [test workflow](.github/workflows/test.yml) uses the same revisions as `openarm.repos`.
